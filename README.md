@@ -17,7 +17,7 @@ If you use a Qwen3 model (including Qwen3.6) and want the fast non-thinking mode
    ```
 5. Save and reload the model
 
-Without this edit, `chat_template_kwargs.enable_thinking: false` is ignored by the MXFP4 GGUF runtime. Other models (e.g. Gemma 4, Llama 3) don't need this.
+Other models (e.g. Gemma 4) don't need this.
 
 ## What you get
 
@@ -136,24 +136,6 @@ If the answer is "a list, inventory, or count," it'll crush it. If the answer is
 - `read_file(path)` — read a text file. Binaries, oversized files, and escapes outside `--dir` are refused. Reads are cached (second read of same path is free).
 - `list_dir(path)` — list entries in a directory. Free — doesn't count against the read budget.
 - `grep(pattern, path='.', glob=None)` — regex search across files. Free. Skips binaries and standard build dirs (`node_modules`, `.git`, `dist`, `.venv`, etc.). Returns up to 50 matches. Use this instead of reading many files blindly.
-
-## What the output looks like
-
-```
-[turn 1]
-  → grep({"pattern": "os\\.getenv", "glob": "*.py"})
-[turn 2]
-Here are all the env vars read in Python files:
-  - REDDIT_CLIENT_ID (fetch_reddit.py:10)
-  - REDDIT_CLIENT_SECRET (fetch_reddit.py:11)
-  ...
-[qwen: peak 1,380 prompt tok @ turn 2 | 650 completion across 2 turn(s)]
-```
-
-The final footer is the value-of-the-pattern number:
-- **Peak prompt tok** — largest single request (tells you how close to your context window ceiling you got).
-- **Completion sum** — generation cost across all turns.
-- **Turn count** — how many round-trips it took.
 
 ## When this helps
 
