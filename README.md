@@ -4,7 +4,7 @@ Delegate grunt work from Claude Code (or any coding agent) to a local LLM runnin
 
 Built on the pattern originally shared by [ClassicalDude on r/LocalLLaMA](https://www.reddit.com/r/LocalLLaMA/comments/1riog2w/use_a_local_llm_as_a_subagent_from_claude_code_to/), extended with a read budget, read cache, grep tool, streaming, and model preflight.
 
-## ⚠️ Required one-time setup for Qwen3 models
+## Required one-time setup for Qwen3 models
 
 If you use a Qwen3 model (including Qwen3.6) and want the fast non-thinking mode, **you must edit the model's Jinja template in LM Studio, or everything will silently run in reasoning mode and burn your token budget.**
 
@@ -52,22 +52,66 @@ If you prefer symlinks (so `git pull` updates your installed version), pass `--l
 
 ## Usage
 
-From any Claude Code session:
+From any Claude Code session, invoke `/ask-local <task>`. The model reads files, lists directories, and greps for patterns on your behalf. Don't paste file content into the task description — describe the task and let the local model do the reading.
+
+### Repo orientation
 
 ```
-/ask-local summarize what this repo does
-/ask-local --dir ./src find all files that call the Stripe API
-/ask-local --think review auth.ts for race conditions
-/ask-local --read-budget 20 build a page inventory for the marketing site
+/ask-local summarize this repo in 6 bullets: purpose, tech stack, entry points, how to run
+/ask-local build a mental model: top 5 directories, what each contains, the most important file in each
 ```
 
-Directly from the CLI:
+### Pattern inventory (grep-heavy, very fast)
+
+```
+/ask-local find every TODO and FIXME, group by file
+/ask-local list every env var read via process.env / os.getenv / os.environ — include file:line
+/ask-local inventory every API route under app/api: method, path, one-line purpose
+/ask-local find every hardcoded string that looks like an API key or secret — file:line
+/ask-local list every import from 'lodash' — I want to remove this dep
+```
+
+### Content audits
+
+```
+/ask-local build a page inventory: for each route, H1, primary CTA, disclaimer yes/no
+/ask-local extract every user-facing error string, flag any that sound rude or cryptic
+```
+
+### Migration and refactor prep
+
+```
+/ask-local find every reference to the old /v1/users endpoint that should move to /v2/users
+/ask-local --read-budget 20 find every place we build SQL queries via string concatenation
+/ask-local list every component still using class syntax instead of hooks
+```
+
+### Triage (always spot-check the findings yourself)
+
+```
+/ask-local find the three most error-prone paths — unhandled rejections, swallowed exceptions, missing validation. Skip tests.
+/ask-local review middleware.ts and lib/auth.ts for permission gaps — cite line numbers
+/ask-local --think check lib/db.ts for N+1 queries or missing transaction boundaries
+```
+
+### Log / output triage (pipe through `query_lm.py` — no file tree needed)
+
+```bash
+cat error.log | python3 ~/.claude/scripts/query_lm.py "classify these errors into buckets, count each, show one example per"
+tail -5000 build.log | python3 ~/.claude/scripts/query_lm.py "which 3 errors are blocking the build?"
+```
+
+### Directly from the CLI
 
 ```bash
 python3 ~/.claude/scripts/agent_lm.py \
   --dir ~/Code/my-project \
   "find every environment variable read from os.getenv"
 ```
+
+### Rule of thumb for picking tasks
+
+If the answer is "a list, inventory, or count," it'll crush it. If the answer is "a nuanced judgment call," use it for a first pass and spot-check the top findings yourself.
 
 ### Flags
 
@@ -110,16 +154,16 @@ The final footer is the value-of-the-pattern number:
 
 ## When this helps
 
-| Task type | Good fit? |
+| Task type | Fit |
 |---|---|
-| Triage across many files ("find the 3 files that touch auth") | ✅ |
-| Log / stack-trace summarization | ✅ |
-| Content extraction or inventory | ✅ |
-| Quick bug-finding in isolated files | ✅ |
-| Privacy-sensitive code you don't want leaving the machine | ✅ |
-| Multi-file reasoning where relationships matter | ⚠️  |
-| Anything accuracy-critical (security review, data migration review) | ❌ Spot-check the findings |
-| Tasks needing current conversation context | ❌ |
+| Triage across many files ("find the 3 files that touch auth") | Good |
+| Log / stack-trace summarization | Good |
+| Content extraction or inventory | Good |
+| Quick bug-finding in isolated files | Good |
+| Privacy-sensitive code you don't want leaving the machine | Good |
+| Multi-file reasoning where relationships matter | Mixed |
+| Anything accuracy-critical (security review, data migration review) | Use as first pass, then verify |
+| Tasks needing current conversation context | Avoid |
 
 ## Known limits
 
