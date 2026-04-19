@@ -1,0 +1,28 @@
+# Changelog
+
+## v0.1.0 — 2026-04-19
+
+Initial public release. Forked and extended from [ClassicalDude's gist](https://gist.github.com/ClassicalDude/fec04535926190093466177423fe34ac).
+
+### Added
+- `grep(pattern, path, glob)` tool for fast regex search across files — skips binaries, build dirs, and oversized files. Biggest practical capability jump over the original two-tool design.
+- Read budget with mechanical cap (`--read-budget`, default 10). Only `read_file` counts; `list_dir` and `grep` are free. When the budget hits, tools are force-disabled via the API and the model must produce an answer.
+- Read cache keyed by resolved absolute path. Repeated reads of the same file return cached content with a note telling the model not to retry, and don't consume budget.
+- Streaming of the final answer over SSE, so users see output flowing instead of silence. Tool-call turns remain non-streamed.
+- Token-usage footer printed after every run: `[qwen: peak N prompt tok @ turn X | M completion across K turn(s)]`. Visible on stdout so it surfaces in Desktop apps that don't show stderr.
+- Model-availability preflight: if the requested model isn't loaded in LM Studio, fail immediately with a clear list of what IS loaded.
+- Connection-refused error includes a pointer to LM Studio's Developer tab and the usual port.
+- `--max-read-chars` and `--max-file-bytes` flags to tune truncation and large-file refusal.
+- `--quiet` flag to suppress per-turn progress logs for scripting.
+- System prompt tightened with explicit rules: prefer depth over breadth, don't re-read files, synthesize after ~60% of budget.
+
+### Changed
+- Default model: `qwen3.6-35b-a3b` (was MLX community Qwen3.5).
+- Default `--max-turns` raised from 10 to 15 (more breathing room around the budget cap).
+- `enable_thinking: false` now wired through `chat_template_kwargs` on every request (requires a one-time Jinja template edit in LM Studio, documented in the README).
+- `read_file` refuses to read binaries (extension blocklist + null-byte content sniff) and files larger than `--max-file-bytes`.
+- Path traversal check now uses `Path.is_relative_to()` instead of string prefix matching, closing the `/tmp/work-evil/` prefix-attack hole.
+
+### Notes
+- Stdlib-only, no pip dependencies.
+- Known limit: quality on 30B-class local models lags cloud models on subtle correctness — spot-check security/correctness findings.

@@ -1,0 +1,137 @@
+# ask-local
+
+Delegate grunt work from Claude Code (or any coding agent) to a local LLM running in LM Studio. File contents enter the local model's context, not your paid Claude session — so you can explore big repos, triage logs, or extract content without burning the cloud token meter.
+
+Built on the pattern originally shared by [ClassicalDude on r/LocalLLaMA](https://www.reddit.com/r/LocalLLaMA/comments/1riog2w/use_a_local_llm_as_a_subagent_from_claude_code_to/), extended with a read budget, read cache, grep tool, streaming, and model preflight.
+
+## ⚠️ Required one-time setup for Qwen3 models
+
+If you use a Qwen3 model (including Qwen3.6) and want the fast non-thinking mode, **you must edit the model's Jinja template in LM Studio, or everything will silently run in reasoning mode and burn your token budget.**
+
+1. Open LM Studio → **My Models**
+2. Find your Qwen3 model → click the edit/gear icon
+3. Expand **Prompt Template (Jinja)**
+4. Add this line at the very top of the template:
+   ```jinja
+   {%- set enable_thinking = false %}
+   ```
+5. Save and reload the model
+
+Without this edit, `chat_template_kwargs.enable_thinking: false` is ignored by the MXFP4 GGUF runtime. Other models (e.g. Gemma 4, Llama 3) don't need this.
+
+## What you get
+
+- **`/ask-local` slash command** for Claude Code — delegates a task to the local model with file reading, listing, and grepping.
+- **Two Python scripts**, stdlib-only, no pip dependencies:
+  - `agent_lm.py` — tool-calling agent loop (the main event)
+  - `query_lm.py` — simple prompt-only helper
+- **Read budget + cache** so the model can't spiral into unbounded exploration.
+- **Streaming final answer** so you see output flowing instead of staring at a spinner.
+- **Token-usage footer** printed after every run so you can see exactly how much context stayed local.
+
+## Install
+
+```bash
+git clone https://github.com/YOUR-USER/ask-local.git
+cd ask-local
+./install.sh
+```
+
+The install script:
+- Checks Python 3.9+ is available
+- Pings LM Studio on `http://localhost:1234` (warns, doesn't fail, if unreachable)
+- Copies `scripts/agent_lm.py` and `scripts/query_lm.py` into `~/.claude/scripts/`
+- Copies `commands/ask-local.md` into `~/.claude/commands/`
+- Does NOT edit your LM Studio Jinja templates — that step is on you
+
+If you prefer symlinks (so `git pull` updates your installed version), pass `--link`:
+
+```bash
+./install.sh --link
+```
+
+## Usage
+
+From any Claude Code session:
+
+```
+/ask-local summarize what this repo does
+/ask-local --dir ./src find all files that call the Stripe API
+/ask-local --think review auth.ts for race conditions
+/ask-local --read-budget 20 build a page inventory for the marketing site
+```
+
+Directly from the CLI:
+
+```bash
+python3 ~/.claude/scripts/agent_lm.py \
+  --dir ~/Code/my-project \
+  "find every environment variable read from os.getenv"
+```
+
+### Flags
+
+| Flag | Default | What it does |
+|---|---|---|
+| `--dir DIR` | cwd | Working directory the model can read. The model is sandboxed to this directory. |
+| `--model MODEL` | `qwen3.6-35b-a3b` | Which loaded LM Studio model to use. |
+| `--max-turns N` | 15 | Max agent loop iterations. |
+| `--read-budget N` | 10 | Max `read_file` calls before tools are force-disabled. `list_dir` and `grep` are free. |
+| `--max-read-chars N` | 12000 | Per-file truncation cap (head + tail, middle discarded). |
+| `--max-file-bytes N` | 500000 | Refuse to read files bigger than this. |
+| `--think` | off | Enable reasoning mode (slower but better for hard problems). |
+| `--url URL` | `http://localhost:1234` | LM Studio base URL. |
+| `--no-stream` | (streaming on) | Disable streaming of the final answer. |
+| `--quiet` | off | Suppress turn markers and tool-call logs. |
+
+### Tools the local model has
+
+- `read_file(path)` — read a text file. Binaries, oversized files, and escapes outside `--dir` are refused. Reads are cached (second read of same path is free).
+- `list_dir(path)` — list entries in a directory. Free — doesn't count against the read budget.
+- `grep(pattern, path='.', glob=None)` — regex search across files. Free. Skips binaries and standard build dirs (`node_modules`, `.git`, `dist`, `.venv`, etc.). Returns up to 50 matches. Use this instead of reading many files blindly.
+
+## What the output looks like
+
+```
+[turn 1]
+  → grep({"pattern": "os\\.getenv", "glob": "*.py"})
+[turn 2]
+Here are all the env vars read in Python files:
+  - REDDIT_CLIENT_ID (fetch_reddit.py:10)
+  - REDDIT_CLIENT_SECRET (fetch_reddit.py:11)
+  ...
+[qwen: peak 1,380 prompt tok @ turn 2 | 650 completion across 2 turn(s)]
+```
+
+The final footer is the value-of-the-pattern number:
+- **Peak prompt tok** — largest single request (tells you how close to your context window ceiling you got).
+- **Completion sum** — generation cost across all turns.
+- **Turn count** — how many round-trips it took.
+
+## When this helps
+
+| Task type | Good fit? |
+|---|---|
+| Triage across many files ("find the 3 files that touch auth") | ✅ |
+| Log / stack-trace summarization | ✅ |
+| Content extraction or inventory | ✅ |
+| Quick bug-finding in isolated files | ✅ |
+| Privacy-sensitive code you don't want leaving the machine | ✅ |
+| Multi-file reasoning where relationships matter | ⚠️  |
+| Anything accuracy-critical (security review, data migration review) | ❌ Spot-check the findings |
+| Tasks needing current conversation context | ❌ |
+
+## Known limits
+
+- Output quality on local 30B-class models lags Claude/GPT-class models, especially on subtle correctness. **Spot-check security or correctness findings** — in testing, Qwen3.6 claimed a Next.js middleware constant was "exposed to the client bundle," which was wrong (edge runtime is server-side).
+- Quality degrades toward the tail of the advertised context window on most open-weight models. Don't push past ~40–60k tokens of context even if the model advertises 128k+.
+- Model must support OpenAI-style tool calling. Most recent instruction-tuned models do; older ones may not.
+- One query at a time on RAM-constrained machines. LM Studio will happily accept concurrent requests and OOM your laptop.
+
+## Credits
+
+- Original pattern + base scripts: [ClassicalDude](https://gist.github.com/ClassicalDude/fec04535926190093466177423fe34ac) via [r/LocalLLaMA](https://www.reddit.com/r/LocalLLaMA/comments/1riog2w/).
+
+## License
+
+MIT.
