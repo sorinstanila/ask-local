@@ -16,7 +16,7 @@ Options:
                             Raise to 10000-12000 if you run a 96k+ window.
     --max-turns N           Max agent loop iterations (default: 15)
     --read-budget N         Max read_file calls before tools are force-disabled.
-                            list_dir and grep are free. (default: 10)
+                            list_dir and grep are free. (default: 15)
     --max-read-chars N      Per-file read truncation cap (default: 12000)
     --max-file-bytes N      Refuse to read files larger than this (default: 500000)
     --think                 Enable reasoning mode
@@ -438,18 +438,27 @@ def run_agent(task, model, work_dir, max_tokens, max_turns, think, base_url,
     def stats_line():
         if turns_completed == 0:
             return ""
-        warning = ""
+        warnings = []
+        if budget_exhausted:
+            warnings.append(
+                f"[WARNING: read budget exhausted at --read-budget={read_budget}. "
+                f"Qwen couldn't read all the files this task needed — the answer "
+                f"above covers only the {reads_made} files it managed to read. "
+                "Re-run with a higher --read-budget or narrow the task scope.]"
+            )
         if final_truncated:
-            warning = (
-                f"\n[WARNING: output was truncated at --max-tokens={max_tokens}. "
+            warnings.append(
+                f"[WARNING: output was truncated at --max-tokens={max_tokens}. "
                 "Re-run with a higher --max-tokens (e.g. --max-tokens 10000) or "
                 "narrow the task scope. The answer above is incomplete.]"
             )
-        return (
+        stats = (
             f"[qwen: peak {peak_prompt:,} prompt tok @ turn {peak_prompt_turn} | "
             f"{sum_completion:,} completion across {turns_completed} turn(s)]"
-            + warning
         )
+        if warnings:
+            return stats + "\n" + "\n".join(warnings)
+        return stats
 
     for turn in range(max_turns):
         log(f"[turn {turn + 1}]")
@@ -579,8 +588,8 @@ def main():
                         help="Max tokens per response (default: 6000, sized for 64k windows)")
     parser.add_argument("--max-turns", type=int, default=15, dest="max_turns")
     parser.add_argument(
-        "--read-budget", type=int, default=10, dest="read_budget",
-        help="Max read_file calls before tools are force-disabled. list_dir and grep are free. (default: 10)",
+        "--read-budget", type=int, default=15, dest="read_budget",
+        help="Max read_file calls before tools are force-disabled. list_dir and grep are free. (default: 15)",
     )
     parser.add_argument(
         "--max-read-chars", type=int, default=DEFAULT_MAX_READ_CHARS, dest="max_read_chars",

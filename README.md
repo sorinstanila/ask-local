@@ -82,9 +82,11 @@ From any Claude Code session, invoke `/ask-local <task>`. The model reads files,
 
 ```
 /ask-local find every reference to the old /v1/users endpoint that should move to /v2/users
-/ask-local --read-budget 20 find every place we build SQL queries via string concatenation
+/ask-local find every place we build SQL queries via string concatenation
 /ask-local list every component still using class syntax instead of hooks
 ```
+
+Most tasks don't need an explicit `--read-budget` — the default 15 covers triage, audit, and typical inventory work. Only raise it for jobs that legitimately want to read >15 files (e.g. full-site page inventories on a large site). If you underspec it, you'll see a loud `[WARNING: read budget exhausted...]` line at the end telling you exactly what to raise.
 
 ### Triage (always spot-check the findings yourself)
 
@@ -121,7 +123,7 @@ If the answer is "a list, inventory, or count," it'll crush it. If the answer is
 | `--model MODEL` | `qwen3.6-35b-a3b` | Which loaded LM Studio model to use. |
 | `--max-turns N` | 15 | Max agent loop iterations. |
 | `--max-tokens N` | 6000 | Max tokens per model response. Default is sized for 64k windows with comfortable headroom. On 96k+ windows you can push to 10000-12000 for longer inventories. |
-| `--read-budget N` | 10 | Max `read_file` calls before tools are force-disabled. `list_dir` and `grep` are free. |
+| `--read-budget N` | 15 | Max `read_file` calls before tools are force-disabled. `list_dir` and `grep` are free. If the budget is hit, a clear warning is printed so incomplete answers are never silent. |
 | `--max-read-chars N` | 12000 | Per-file truncation cap (head + tail, middle discarded). |
 | `--max-file-bytes N` | 500000 | Refuse to read files bigger than this. |
 | `--think` | off | Enable reasoning mode (slower but better for hard problems). |

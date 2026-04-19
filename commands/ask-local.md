@@ -18,7 +18,7 @@ Then run:
 python3 ~/.claude/scripts/agent_lm.py --dir <DIR> [other flags] "task description"
 ```
 
-Defaults: `--max-turns 15`, `--read-budget 10`, streaming on. The read budget mechanically caps `read_file` calls; `list_dir` and `grep` are free. For tasks that need to skim a larger surface (>25 files), raise `--read-budget` explicitly. For tasks that want precise output and no in-progress noise, pass `--quiet`.
+Defaults: `--max-turns 15`, `--read-budget 15`, `--max-tokens 6000`, streaming on. The read budget mechanically caps `read_file` calls; `list_dir` and `grep` are free. For tasks that legitimately need to read more than 15 files (e.g. full-site page inventories), raise `--read-budget` explicitly. For tasks that want precise output and no in-progress noise, pass `--quiet`.
 
 The script is self-reporting: it prints a `[qwen: peak N prompt tok @ turn X | M completion across K turn(s)]` footer on stdout after the answer. Present the model's final answer and stats footer verbatim. Do not strip or paraphrase the stats line — the user wants to see it.
 

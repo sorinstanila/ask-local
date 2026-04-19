@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.2 — 2026-04-19
+
+### Changed
+- Default `--read-budget` raised from 10 to 15. Covers the common ground — triage, admin-API audits, small-to-medium site page inventories — without needing to pass the flag. Higher defaults risk brushing the 64k context window ceiling on worst-case read accumulations, so 15 is the ceiling for a safe one-size-fits-all.
+
+### Added
+- Budget-exhaustion warning: when the read budget is hit and tools get force-disabled, a clear `[WARNING: read budget exhausted...]` line is appended to the stats footer — parallel to the max-tokens truncation warning. Incomplete answers from either cause are now always loud, so users stop having to count files.
+
 ## v0.1.1 — 2026-04-19
 
 ### Changed
