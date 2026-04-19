@@ -2,7 +2,7 @@
 
 Delegate grunt work from Claude Code (or any coding agent) to a local LLM running in LM Studio. File contents enter the local model's context, not your paid Claude session — so you can explore big repos, triage logs, or extract content without burning the cloud token meter.
 
-Built on the pattern originally shared by [ClassicalDude on r/LocalLLaMA](https://www.reddit.com/r/LocalLLaMA/comments/1riog2w/use_a_local_llm_as_a_subagent_from_claude_code_to/), extended with a read budget, read cache, grep tool, streaming, and model preflight.
+Built on the pattern originally shared by [Ok_Significance_9109 on r/LocalLLaMA](https://www.reddit.com/r/LocalLLaMA/comments/1riog2w/use_a_local_llm_as_a_subagent_from_claude_code_to/), extended with a read budget, read cache, grep tool, streaming, and model preflight.
 
 ## Required one-time setup for Qwen3 models
 
