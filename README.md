@@ -120,6 +120,7 @@ If the answer is "a list, inventory, or count," it'll crush it. If the answer is
 | `--dir DIR` | cwd | Working directory the model can read. The model is sandboxed to this directory. |
 | `--model MODEL` | `qwen3.6-35b-a3b` | Which loaded LM Studio model to use. |
 | `--max-turns N` | 15 | Max agent loop iterations. |
+| `--max-tokens N` | 6000 | Max tokens per model response. Default is sized for 64k windows with comfortable headroom. On 96k+ windows you can push to 10000-12000 for longer inventories. |
 | `--read-budget N` | 10 | Max `read_file` calls before tools are force-disabled. `list_dir` and `grep` are free. |
 | `--max-read-chars N` | 12000 | Per-file truncation cap (head + tail, middle discarded). |
 | `--max-file-bytes N` | 500000 | Refuse to read files bigger than this. |
@@ -169,6 +170,7 @@ The final footer is the value-of-the-pattern number:
 
 - Output quality on local 30B-class models lags Claude/GPT-class models, especially on subtle correctness. **Spot-check security or correctness findings** — in testing, Qwen3.6 claimed a Next.js middleware constant was "exposed to the client bundle," which was wrong (edge runtime is server-side).
 - Quality degrades toward the tail of the advertised context window on most open-weight models. Don't push past ~40–60k tokens of context even if the model advertises 128k+.
+- Dense enumeration tasks (e.g. inventory 20+ items with 5-6 attributes each) need `--max-tokens 10000+` or they'll truncate. The script now warns when truncation happens — don't ignore the warning.
 - Model must support OpenAI-style tool calling. Most recent instruction-tuned models do; older ones may not.
 - One query at a time on RAM-constrained machines. LM Studio will happily accept concurrent requests and OOM your laptop.
 

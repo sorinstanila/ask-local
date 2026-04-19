@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.1 — 2026-04-19
+
+### Changed
+- Default `--max-tokens` raised from 2000 to 6000. Dense inventory/enumeration tasks on larger codebases were truncating silently at the old default. 6000 sits comfortably inside a 64k context window even at peak prompt; users on 96k+ windows can push to 10000-12000.
+
+### Added
+- Truncation warning: when the final-answer turn hits `finish_reason == "length"` (i.e. output got cut off at `--max-tokens`), a clear `[WARNING: output was truncated...]` line is appended to the stats footer so the truncation is never silent. Tells you exactly what flag to raise.
+
 ## v0.1.0 — 2026-04-19
 
 Initial public release. Forked and extended from [ClassicalDude's gist](https://gist.github.com/ClassicalDude/fec04535926190093466177423fe34ac).

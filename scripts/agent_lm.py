@@ -11,7 +11,9 @@ Usage:
 Options:
     --model MODEL           Model ID (default: qwen3.6-35b-a3b)
     --dir DIR               Working directory the model can access (default: cwd)
-    --max-tokens N          Max tokens per response (default: 2000)
+    --max-tokens N          Max tokens per response (default: 6000 — sized for
+                            Qwen 64k windows with comfortable headroom).
+                            Raise to 10000-12000 if you run a 96k+ window.
     --max-turns N           Max agent loop iterations (default: 15)
     --read-budget N         Max read_file calls before tools are force-disabled.
                             list_dir and grep are free. (default: 10)
@@ -431,13 +433,22 @@ def run_agent(task, model, work_dir, max_tokens, max_turns, think, base_url,
     sum_completion = 0
     turns_completed = 0
     streamed_final_content = False
+    final_truncated = False  # True if the final-answer turn hit max_tokens
 
     def stats_line():
         if turns_completed == 0:
             return ""
+        warning = ""
+        if final_truncated:
+            warning = (
+                f"\n[WARNING: output was truncated at --max-tokens={max_tokens}. "
+                "Re-run with a higher --max-tokens (e.g. --max-tokens 10000) or "
+                "narrow the task scope. The answer above is incomplete.]"
+            )
         return (
             f"[qwen: peak {peak_prompt:,} prompt tok @ turn {peak_prompt_turn} | "
             f"{sum_completion:,} completion across {turns_completed} turn(s)]"
+            + warning
         )
 
     for turn in range(max_turns):
@@ -476,6 +487,8 @@ def run_agent(task, model, work_dir, max_tokens, max_turns, think, base_url,
 
         if not tool_calls or finish == "stop" or budget_exhausted:
             content = (msg.get("content") or "").strip()
+            if finish == "length":
+                final_truncated = True
             if should_stream and content:
                 # Content was streamed to stdout already. End with a newline
                 # separator and return "" so main() doesn't print it twice.
@@ -562,7 +575,8 @@ def main():
     parser.add_argument("task", help="Task description for the agent")
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--dir", default=".", help="Working directory (default: cwd)")
-    parser.add_argument("--max-tokens", type=int, default=2000, dest="max_tokens")
+    parser.add_argument("--max-tokens", type=int, default=6000, dest="max_tokens",
+                        help="Max tokens per response (default: 6000, sized for 64k windows)")
     parser.add_argument("--max-turns", type=int, default=15, dest="max_turns")
     parser.add_argument(
         "--read-budget", type=int, default=10, dest="read_budget",
