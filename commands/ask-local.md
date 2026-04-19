@@ -7,7 +7,9 @@ allowed-tools: Bash(python3:*)
 The user wants to delegate a task to the local LM Studio model. The task description (and any flags) is: $ARGUMENTS
 
 Parse the arguments:
-- Extract any leading flags: `--dir`, `--model`, `--think`, `--max-tokens`, `--max-turns`, `--read-budget`, `--max-read-chars`, `--max-file-bytes`, `--no-stream`, `--quiet`. Treat everything after the flags as the task description.
+- Flags may appear anywhere in `$ARGUMENTS` — at the start, end, or interleaved. Extract all recognized flags regardless of position. Recognized flags: `--dir`, `--model`, `--think`, `--max-tokens`, `--max-turns`, `--read-budget`, `--max-read-chars`, `--max-file-bytes`, `--no-stream`, `--quiet`.
+- Boolean flags (`--think`, `--no-stream`, `--quiet`) take no value. The others each consume the next token as their value.
+- Everything that remains after pulling out the flags (and their values) — in original order — is the task description. Quote the task description as a single argument when passing it to the script.
 - If `--dir` is not supplied, default it to the current working directory so the agent can read project files.
 
 Then run:
