@@ -32,7 +32,7 @@ Without this edit, `chat_template_kwargs.enable_thinking: false` is ignored by t
 ## Install
 
 ```bash
-git clone https://github.com/YOUR-USER/ask-local.git
+git clone https://github.com/alisorcorp/ask-local.git
 cd ask-local
 ./install.sh
 ```
