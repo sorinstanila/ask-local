@@ -168,6 +168,21 @@ The final footer is the value-of-the-pattern number:
 | Anything accuracy-critical (security review, data migration review) | Use as first pass, then verify |
 | Tasks needing current conversation context | Avoid |
 
+## Measured results
+
+Rough benchmarks from testing on real projects. "Marginal" is session total minus a 49k fresh-session baseline (system prompt, skill descriptions, CLAUDE.md — the overhead a Claude Code session starts with before any task work happens).
+
+| Task | Files involved | Opus direct | Ask-local | Per-task ratio |
+|---|---|---|---|---|
+| Inventory every route under `app/api/admin`: method, path, auth check, purpose, DB tables | 23 route files | 13k marginal (62k total) | 0.4k marginal (49.4k total) | ~30× |
+| Full page inventory of an Astro site: H1, H2s, meta, CTA, disclaimer per page + layout details + consistency review | 18 files (14 pages + 4 layouts) | 89k marginal (138k total) | 3k marginal (52k total) | ~30× |
+
+**What this means in practice:** in a working session with 3-5 such tasks, the difference is hitting compaction pressure mid-afternoon versus staying cool all day. With Opus direct, each inventory task adds 15-90k to your session. With ask-local, each adds ~1-3k — essentially just the size of the answer coming back.
+
+**What this doesn't mean:** these are extraction-heavy tasks in the local model's sweet spot. Tasks that need multi-file reasoning, subtle correctness, or cross-cutting judgment will narrow the gap — the model that produces the right answer wins regardless of token cost. Treat ~30× as the upper end for inventory work, not a universal claim. And these are single-run measurements, not averages — expect some variance.
+
+Output-quality side note: on the second benchmark above, Qwen and Opus produced different but overlapping consistency observations. Qwen caught an architectural issue Opus missed (one page bypassing the standard layout); Opus caught a heading-hierarchy issue Qwen missed. Neither was strictly better — they noticed different things. Use ask-local's output as a strong first pass, verify anything load-bearing yourself.
+
 ## Known limits
 
 - Output quality on local 30B-class models lags Claude/GPT-class models, especially on subtle correctness. **Spot-check security or correctness findings** — in testing, Qwen3.6 claimed a Next.js middleware constant was "exposed to the client bundle," which was wrong (edge runtime is server-side).
