@@ -13,6 +13,8 @@
 - `grep` silently skipped files over `--max-file-bytes` (500 KB) and answered "No matches" for large logs. It now scans files up to 50 MB and lists any file it skips.
 
 ### Added
+- `read_file` accepts `start_line` / `end_line` (1-based, inclusive) or `tail` (last N lines), streamed line by line, so files over `--max-file-bytes` can be read in slices. Reading an oversized file without a slice returns the first and last 40 lines with a `[truncated: … use start_line/end_line or tail …]` note instead of refusing. Each distinct slice counts as one read against the budget; repeating the same slice is free.
+- `tests/test_agent_lm.py`: stdlib `unittest` suite (no LM Studio needed) for grep on large files, the skip note, slices and the head/tail fallback, the repeat-call guard, `/no_think` vs `/think`, and the footer model name.
 - Identical `grep` / `list_dir` calls are not re-run; the model gets a note pointing to the earlier result. After 3 repeated calls, tools are disabled and the model is asked to answer, with its own footer warning.
 
 ## v0.1.2 — 2026-04-19

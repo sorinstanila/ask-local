@@ -133,7 +133,7 @@ If the answer is "a list, inventory, or count," it'll crush it. If the answer is
 | `--max-tokens N` | 6000 | Max tokens per model response. Default is sized for 64k windows with comfortable headroom. On 96k+ windows you can push to 10000-12000 for longer inventories. |
 | `--read-budget N` | 15 | Max `read_file` calls before tools are force-disabled. `list_dir` and `grep` are free. If the budget is hit, a clear warning is printed so incomplete answers are never silent. |
 | `--max-read-chars N` | 12000 | Per-file truncation cap (head + tail, middle discarded). |
-| `--max-file-bytes N` | 500000 | Refuse to read files bigger than this. |
+| `--max-file-bytes N` | 500000 | Files bigger than this are read only in slices. Without a slice, `read_file` returns the first and last 40 lines and a note with the line count. |
 | `--think` | off | Enable reasoning mode (slower but better for hard problems). Sends `/think` instead of `/no_think` in the system prompt. |
 | `--url URL` | `http://127.0.0.1:1234` | LM Studio base URL. |
 | `--no-stream` | (streaming on) | Disable streaming of the final answer. |
@@ -141,9 +141,17 @@ If the answer is "a list, inventory, or count," it'll crush it. If the answer is
 
 ### Tools the local model has
 
-- `read_file(path)` — read a text file. Binaries, oversized files, and escapes outside `--dir` are refused. Reads are cached (second read of same path is free).
+- `read_file(path, start_line=None, end_line=None, tail=None)` — read a text file, or a slice of it (`start_line`/`end_line` are 1-based and inclusive; `tail=N` gives the last N lines). Files over `--max-file-bytes` are never read whole: without a slice you get the first and last 40 lines plus a note. Binaries and escapes outside `--dir` are refused. Each distinct read or slice counts once against the read budget; repeating the same call is free and returns a pointer to the earlier result.
 - `list_dir(path)` — list entries in a directory. Free — doesn't count against the read budget.
-- `grep(pattern, path='.', glob=None)` — regex search across files. Free. Skips binaries and standard build dirs (`node_modules`, `.git`, `dist`, `.venv`, etc.). Returns up to 50 matches. Use this instead of reading many files blindly.
+- `grep(pattern, path='.', glob=None)` — regex search across files. Free. Skips binaries and standard build dirs (`node_modules`, `.git`, `dist`, `.venv`, etc.), scans files up to 50 MB, and names any file it skips. Returns up to 50 matches. Use this instead of reading many files blindly.
+
+Identical repeated `grep` / `list_dir` calls are not re-run. After 3 repeated calls, tools are disabled and the model is asked to answer.
+
+### Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ## When this helps
 

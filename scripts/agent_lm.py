@@ -18,7 +18,9 @@ Options:
     --read-budget N         Max read_file calls before tools are force-disabled.
                             list_dir and grep are free. (default: 15)
     --max-read-chars N      Per-file read truncation cap (default: 12000)
-    --max-file-bytes N      Refuse to read files larger than this (default: 500000)
+    --max-file-bytes N      Files larger than this are only read in slices: without a
+                            range, read_file returns the first and last lines plus a
+                            note (default: 500000)
     --think                 Enable reasoning mode (adds /think instead of /no_think
                             to the system prompt; also sets enable_thinking)
     --url URL               LM Studio base URL (default: http://127.0.0.1:1234)
@@ -39,6 +41,7 @@ import fnmatch
 import urllib.request
 import urllib.error
 import argparse
+from collections import deque
 from pathlib import Path
 
 LMSTUDIO_URL = "http://127.0.0.1:1234"
@@ -47,6 +50,8 @@ DEFAULT_MAX_READ_CHARS = 12000
 DEFAULT_MAX_FILE_BYTES = 500_000
 # grep streams line by line, so it can scan files far larger than read_file's cap.
 DEFAULT_MAX_GREP_BYTES = 50_000_000
+# Lines shown from each end of an oversized file read without a range.
+OVERSIZE_PREVIEW_LINES = 40
 
 # File extensions we refuse to read as text. Sniff for null bytes catches the rest.
 BINARY_EXTS = {
@@ -80,10 +85,12 @@ TOOLS = [
         "function": {
             "name": "read_file",
             "description": (
-                "Read the contents of a text file in the working directory. "
-                "Binary files and files larger than the per-file byte cap are refused. "
-                "Reads are cached — calling this a second time on the same path returns "
-                "identical content and does not consume budget."
+                "Read a text file in the working directory. Binary files are refused. "
+                "Optionally read a slice: start_line/end_line (1-based, inclusive) or tail "
+                "(last N lines). Files larger than the byte cap are never read whole: without "
+                "a slice you get the first and last lines plus a note with the line count. "
+                "Reads are cached — repeating the same call (same path and slice) does not "
+                "consume budget."
             ),
             "parameters": {
                 "type": "object",
@@ -91,7 +98,19 @@ TOOLS = [
                     "path": {
                         "type": "string",
                         "description": "File path relative to the working directory, or absolute inside it.",
-                    }
+                    },
+                    "start_line": {
+                        "type": "integer",
+                        "description": "First line to return (1-based). Optional.",
+                    },
+                    "end_line": {
+                        "type": "integer",
+                        "description": "Last line to return (inclusive). Optional.",
+                    },
+                    "tail": {
+                        "type": "integer",
+                        "description": "Return only the last N lines (e.g. 20 to see how a log ends). Optional.",
+                    },
                 },
                 "required": ["path"],
             },
@@ -171,6 +190,70 @@ def _looks_binary(path):
     return None
 
 
+def _int_arg(args, key):
+    """Return args[key] as a positive int, None if absent; raise ValueError if bad."""
+    v = args.get(key)
+    if v is None or v == "":
+        return None
+    v = int(v)
+    if v < 1:
+        raise ValueError(f"'{key}' must be >= 1")
+    return v
+
+
+def _cap_chars(text, max_read_chars):
+    """Head+tail truncate text to max_read_chars (deterministic)."""
+    if len(text) <= max_read_chars:
+        return text
+    head = max_read_chars * 6 // 10
+    tail = max_read_chars - head - 40
+    return (
+        text[:head]
+        + f"\n\n...[truncated — {len(text):,} chars]...\n\n"
+        + text[-tail:]
+    )
+
+
+def read_slice(p, start_line=None, end_line=None, tail=None, head_tail=None):
+    """Stream a text file and return (text, first_line, last_line, total_lines).
+
+    - tail=N: the last N lines.
+    - start_line/end_line: an inclusive 1-based range.
+    - head_tail=N: the first N and last N lines, joined by an omission marker.
+    Never loads the whole file into memory.
+    """
+    total = 0
+    if tail or head_tail:
+        n = tail or head_tail
+        first, last = [], deque(maxlen=n)
+        with open(p, "r", errors="replace") as f:
+            for line in f:
+                total += 1
+                if head_tail and total <= n:
+                    first.append(line)
+                last.append(line)
+        if tail:
+            return "".join(last), max(1, total - len(last) + 1), total, total
+        if total <= 2 * n:
+            # The two ends overlap: return every line once.
+            rest = list(last)[n - (total - n):] if total > n else []
+            return "".join(first + rest), 1, total, total
+        marker = f"...[lines {n + 1:,}-{total - n:,} omitted]...\n"
+        return "".join(first) + marker + "".join(last), 1, total, total
+    start = start_line or 1
+    out = []
+    with open(p, "r", errors="replace") as f:
+        for line in f:
+            total += 1
+            if total < start:
+                continue
+            if end_line is not None and total > end_line:
+                continue  # keep counting lines for the total
+            out.append(line)
+    last_line = min(end_line or total, total)
+    return "".join(out), start, last_line, total
+
+
 def execute_tool(name, args, work_dir, max_read_chars, max_file_bytes,
                  max_grep_bytes=DEFAULT_MAX_GREP_BYTES):
     """Execute a tool call and return the result string."""
@@ -193,24 +276,39 @@ def execute_tool(name, args, work_dir, max_read_chars, max_file_bytes,
                 size = p.stat().st_size
             except OSError as e:
                 return f"Error reading '{raw}': {e}"
-            if size > max_file_bytes:
-                return (
-                    f"Error: '{raw}' is {size:,} bytes, exceeding the {max_file_bytes:,}-byte cap. "
-                    "Refusing to read. If you need a portion of this file, use grep instead."
-                )
             binary_reason = _looks_binary(p)
             if binary_reason:
                 return f"Error: refusing to read '{raw}' — {binary_reason}. Use grep if you need to search for patterns."
-            content = p.read_text(errors="replace")
-            if len(content) > max_read_chars:
-                head = max_read_chars * 6 // 10
-                tail = max_read_chars - head - 40
-                content = (
-                    content[:head]
-                    + f"\n\n...[truncated — file is {len(content):,} chars]...\n\n"
-                    + content[-tail:]
+            try:
+                start_line = _int_arg(args, "start_line")
+                end_line = _int_arg(args, "end_line")
+                tail = _int_arg(args, "tail")
+            except (TypeError, ValueError) as e:
+                return f"Error: invalid line argument for read_file: {e}"
+            if end_line and start_line and end_line < start_line:
+                return "Error: end_line must be >= start_line."
+
+            if tail or start_line or end_line:
+                text, first, last, total = read_slice(
+                    p, start_line=start_line, end_line=end_line, tail=tail)
+                if not text:
+                    return f"[{raw}: no lines in that range — the file has {total:,} lines]"
+                header = f"[{raw}: lines {first:,}-{last:,} of {total:,}]\n"
+                return header + _cap_chars(text, max_read_chars)
+
+            if size > max_file_bytes:
+                n = OVERSIZE_PREVIEW_LINES
+                text, _, _, total = read_slice(p, head_tail=n)
+                note = (
+                    f"[truncated: {raw} is {size:,} bytes ({total:,} lines), over the "
+                    f"{max_file_bytes:,}-byte cap. Showing the first and last {n} lines. "
+                    "The middle is NOT shown: to find specific lines anywhere in this file, "
+                    "call grep with path set to its folder and glob set to its file name; "
+                    "use start_line/end_line or tail to read other parts.]\n"
                 )
-            return content
+                return note + _cap_chars(text, max_read_chars)
+
+            return _cap_chars(p.read_text(errors="replace"), max_read_chars)
 
         if name == "list_dir":
             raw = args.get("path", ".")
@@ -426,7 +524,11 @@ def run_agent(task, model, work_dir, max_tokens, max_turns, think, base_url,
         "Rules:\n"
         "- Prefer depth over breadth. Read the smallest set of files that answers the task.\n"
         "- Use grep when looking for a specific symbol, string, or pattern — it's free "
-        "and cheaper than reading many files blindly.\n"
+        "and cheaper than reading many files blindly. grep also works on large files.\n"
+        "- For large files (logs), read_file accepts start_line/end_line or tail=N; a large "
+        "file read without a slice returns only its first and last lines, so use grep to "
+        "find specific lines (e.g. warnings or errors) in it. Each slice "
+        "counts as one read.\n"
         "- Batch related tool calls into a single turn when you can.\n"
         "- Do not re-list directories you already explored.\n"
         "- Do not re-read files you already read. Reads are cached; truncation is "
@@ -571,6 +673,9 @@ def run_agent(task, model, work_dir, max_tokens, max_turns, think, base_url,
                 try:
                     raw = Path(args.get("path", ""))
                     cache_key = str((raw if raw.is_absolute() else work_dir / raw).resolve())
+                    slice_args = [args.get(k) for k in ("start_line", "end_line", "tail")]
+                    if any(slice_args):
+                        cache_key += "#" + json.dumps(slice_args)
                 except Exception:
                     cache_key = None
                 if cache_key and cache_key in reads_cache:
@@ -651,7 +756,8 @@ def main():
     )
     parser.add_argument(
         "--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES, dest="max_file_bytes",
-        help=f"Refuse to read files larger than this many bytes (default: {DEFAULT_MAX_FILE_BYTES})",
+        help=("Files larger than this are only read in slices or as first/last lines "
+              f"(default: {DEFAULT_MAX_FILE_BYTES})"),
     )
     parser.add_argument("--think", action="store_true")
     parser.add_argument("--url", default=LMSTUDIO_URL)
