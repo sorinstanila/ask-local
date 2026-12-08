@@ -19,6 +19,14 @@ If you use a Qwen3 model (including Qwen3.6) and want the fast non-thinking mode
 
 Other models (e.g. Gemma 4) don't need this.
 
+### Reasoning on NVIDIA Nemotron Nano 9B v2 (the default model)
+
+Nemotron Nano v2 ignores `chat_template_kwargs`; it reads a `/think` or `/no_think` switch in the system prompt. `agent_lm.py` appends `/no_think` by default and `/think` when you pass `--think`, so no template edit is needed. Qwen3 honours the same soft switch.
+
+### Quieter LM Studio server logs
+
+If the LM Studio server log shows one `Accumulated N tokens in reasoning content ...` line per generated token, that is LM Studio's own logging, not repeated requests. Turn off **Log incoming tokens** (and optionally **Verbose logging**) in the Developer tab's server settings.
+
 ## What you get
 
 - **`/ask-local` slash command** for Claude Code — delegates a task to the local model with file reading, listing, and grepping.
@@ -120,22 +128,30 @@ If the answer is "a list, inventory, or count," it'll crush it. If the answer is
 | Flag | Default | What it does |
 |---|---|---|
 | `--dir DIR` | cwd | Working directory the model can read. The model is sandboxed to this directory. |
-| `--model MODEL` | `qwen3.6-35b-a3b` | Which loaded LM Studio model to use. |
+| `--model MODEL` | `nvidia-nemotron-nano-9b-v2` | Which loaded LM Studio model to use. |
 | `--max-turns N` | 15 | Max agent loop iterations. |
 | `--max-tokens N` | 6000 | Max tokens per model response. Default is sized for 64k windows with comfortable headroom. On 96k+ windows you can push to 10000-12000 for longer inventories. |
 | `--read-budget N` | 15 | Max `read_file` calls before tools are force-disabled. `list_dir` and `grep` are free. If the budget is hit, a clear warning is printed so incomplete answers are never silent. |
 | `--max-read-chars N` | 12000 | Per-file truncation cap (head + tail, middle discarded). |
-| `--max-file-bytes N` | 500000 | Refuse to read files bigger than this. |
-| `--think` | off | Enable reasoning mode (slower but better for hard problems). |
-| `--url URL` | `http://localhost:1234` | LM Studio base URL. |
+| `--max-file-bytes N` | 500000 | Files bigger than this are read only in slices. Without a slice, `read_file` returns the first and last 40 lines and a note with the line count. |
+| `--think` | off | Enable reasoning mode (slower but better for hard problems). Sends `/think` instead of `/no_think` in the system prompt. |
+| `--url URL` | `http://127.0.0.1:1234` | LM Studio base URL. |
 | `--no-stream` | (streaming on) | Disable streaming of the final answer. |
 | `--quiet` | off | Suppress turn markers and tool-call logs. |
 
 ### Tools the local model has
 
-- `read_file(path)` — read a text file. Binaries, oversized files, and escapes outside `--dir` are refused. Reads are cached (second read of same path is free).
+- `read_file(path, start_line=None, end_line=None, tail=None)` — read a text file, or a slice of it (`start_line`/`end_line` are 1-based and inclusive; `tail=N` gives the last N lines). Files over `--max-file-bytes` are never read whole: without a slice you get the first and last 40 lines plus a note. Binaries and escapes outside `--dir` are refused. Each distinct read or slice counts once against the read budget; repeating the same call is free and returns a pointer to the earlier result.
 - `list_dir(path)` — list entries in a directory. Free — doesn't count against the read budget.
-- `grep(pattern, path='.', glob=None)` — regex search across files. Free. Skips binaries and standard build dirs (`node_modules`, `.git`, `dist`, `.venv`, etc.). Returns up to 50 matches. Use this instead of reading many files blindly.
+- `grep(pattern, path='.', glob=None)` — regex search across files. Free. Skips binaries and standard build dirs (`node_modules`, `.git`, `dist`, `.venv`, etc.), scans files up to 50 MB, and names any file it skips. Returns up to 50 matches. Use this instead of reading many files blindly.
+
+Identical repeated `grep` / `list_dir` calls are not re-run. After 3 repeated calls, tools are disabled and the model is asked to answer.
+
+### Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ## When this helps
 
