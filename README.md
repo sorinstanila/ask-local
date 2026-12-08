@@ -120,14 +120,14 @@ If the answer is "a list, inventory, or count," it'll crush it. If the answer is
 | Flag | Default | What it does |
 |---|---|---|
 | `--dir DIR` | cwd | Working directory the model can read. The model is sandboxed to this directory. |
-| `--model MODEL` | `qwen3.6-35b-a3b` | Which loaded LM Studio model to use. |
+| `--model MODEL` | `nvidia-nemotron-nano-9b-v2` | Which loaded LM Studio model to use. |
 | `--max-turns N` | 15 | Max agent loop iterations. |
 | `--max-tokens N` | 6000 | Max tokens per model response. Default is sized for 64k windows with comfortable headroom. On 96k+ windows you can push to 10000-12000 for longer inventories. |
 | `--read-budget N` | 15 | Max `read_file` calls before tools are force-disabled. `list_dir` and `grep` are free. If the budget is hit, a clear warning is printed so incomplete answers are never silent. |
 | `--max-read-chars N` | 12000 | Per-file truncation cap (head + tail, middle discarded). |
 | `--max-file-bytes N` | 500000 | Refuse to read files bigger than this. |
 | `--think` | off | Enable reasoning mode (slower but better for hard problems). |
-| `--url URL` | `http://localhost:1234` | LM Studio base URL. |
+| `--url URL` | `http://127.0.0.1:1234` | LM Studio base URL. |
 | `--no-stream` | (streaming on) | Disable streaming of the final answer. |
 | `--quiet` | off | Suppress turn markers and tool-call logs. |
 

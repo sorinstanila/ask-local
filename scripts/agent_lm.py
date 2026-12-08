@@ -9,7 +9,7 @@ Usage:
     agent_lm.py [OPTIONS] "task description"
 
 Options:
-    --model MODEL           Model ID (default: qwen3.6-35b-a3b)
+    --model MODEL           Model ID (default: nvidia-nemotron-nano-9b-v2)
     --dir DIR               Working directory the model can access (default: cwd)
     --max-tokens N          Max tokens per response (default: 6000 — sized for
                             Qwen 64k windows with comfortable headroom).
@@ -20,7 +20,7 @@ Options:
     --max-read-chars N      Per-file read truncation cap (default: 12000)
     --max-file-bytes N      Refuse to read files larger than this (default: 500000)
     --think                 Enable reasoning mode
-    --url URL               LM Studio base URL (default: http://localhost:1234)
+    --url URL               LM Studio base URL (default: http://127.0.0.1:1234)
     --no-stream             Disable streaming of the final answer
     --quiet                 Suppress progress logs (turn markers, tool calls)
 
@@ -40,8 +40,8 @@ import urllib.error
 import argparse
 from pathlib import Path
 
-LMSTUDIO_URL = "http://localhost:1234"
-DEFAULT_MODEL = "qwen3.6-35b-a3b"
+LMSTUDIO_URL = "http://127.0.0.1:1234"
+DEFAULT_MODEL = "nvidia-nemotron-nano-9b-v2"
 DEFAULT_MAX_READ_CHARS = 12000
 DEFAULT_MAX_FILE_BYTES = 500_000
 
