@@ -19,6 +19,14 @@ If you use a Qwen3 model (including Qwen3.6) and want the fast non-thinking mode
 
 Other models (e.g. Gemma 4) don't need this.
 
+### Reasoning on NVIDIA Nemotron Nano 9B v2 (the default model)
+
+Nemotron Nano v2 ignores `chat_template_kwargs`; it reads a `/think` or `/no_think` switch in the system prompt. `agent_lm.py` appends `/no_think` by default and `/think` when you pass `--think`, so no template edit is needed. Qwen3 honours the same soft switch.
+
+### Quieter LM Studio server logs
+
+If the LM Studio server log shows one `Accumulated N tokens in reasoning content ...` line per generated token, that is LM Studio's own logging, not repeated requests. Turn off **Log incoming tokens** (and optionally **Verbose logging**) in the Developer tab's server settings.
+
 ## What you get
 
 - **`/ask-local` slash command** for Claude Code — delegates a task to the local model with file reading, listing, and grepping.
@@ -126,7 +134,7 @@ If the answer is "a list, inventory, or count," it'll crush it. If the answer is
 | `--read-budget N` | 15 | Max `read_file` calls before tools are force-disabled. `list_dir` and `grep` are free. If the budget is hit, a clear warning is printed so incomplete answers are never silent. |
 | `--max-read-chars N` | 12000 | Per-file truncation cap (head + tail, middle discarded). |
 | `--max-file-bytes N` | 500000 | Refuse to read files bigger than this. |
-| `--think` | off | Enable reasoning mode (slower but better for hard problems). |
+| `--think` | off | Enable reasoning mode (slower but better for hard problems). Sends `/think` instead of `/no_think` in the system prompt. |
 | `--url URL` | `http://127.0.0.1:1234` | LM Studio base URL. |
 | `--no-stream` | (streaming on) | Disable streaming of the final answer. |
 | `--quiet` | off | Suppress turn markers and tool-call logs. |

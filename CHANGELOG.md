@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Default model is now `nvidia-nemotron-nano-9b-v2`, and the default URL is `http://127.0.0.1:1234`.
+- Reasoning is now switched with `/no_think` (default) or `/think` (`--think`) at the end of the system prompt. Nemotron Nano v2 ignores `chat_template_kwargs.enable_thinking` in LM Studio, so every turn used to start with hundreds of hidden reasoning tokens. `enable_thinking` is still sent for Qwen3 templates.
+- The stats footer and the budget warning name the model in use (`[<model>: peak …]`) instead of a hard-coded `qwen`.
+- `reasoning_content` is no longer sent back in the conversation history. Streamed reasoning is kept, so a reasoning-only answer is still shown as `[reasoning only]`.
+- A repeated `read_file` of the same file returns a short pointer to the earlier result instead of the whole content again.
+
+### Fixed
+- `grep` silently skipped files over `--max-file-bytes` (500 KB) and answered "No matches" for large logs. It now scans files up to 50 MB and lists any file it skips.
+
+### Added
+- Identical `grep` / `list_dir` calls are not re-run; the model gets a note pointing to the earlier result. After 3 repeated calls, tools are disabled and the model is asked to answer, with its own footer warning.
+
 ## v0.1.2 — 2026-04-19
 
 ### Changed
